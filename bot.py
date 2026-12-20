@@ -10,6 +10,8 @@ import os
 import sqlite3
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
+from aiogram.client.session.middlewares.base import BaseRequestMiddleware
+from aiogram.methods import EditMessageText, SendMessage
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -55,14 +57,22 @@ def set_lang(uid: int, lang: str) -> None:
 # ---------------------------------------------------------------- matnlar
 BTN = {
     "uz": {
-        "kafe": "🍽 Kafelar", "kommunal": "⚡ Kommunal", "usta": "🔧 Ustalar",
-        "bozor": "🛍 Bozor", "taksi": "🚕 Taksi", "fav": "🚑 Favqulodda",
+        "uy": "🏠 Uy-joy", "avto": "🚗 Avtomobil", "davlat": "🏛 Davlat xizmatlari",
+        "sartarosh": "✂️ Sartarosh", "sport": "⚽ Sport", "gaming": "🎮 Gaming",
+        "talim": "🎓 Ta'lim", "kafe": "🍽 Kafe", "dorixona": "💊 Dorixona",
+        "ustalar": "🔧 Ustalar", "toy": "💍 To'y va tadbir", "savdo": "🛒 Savdo",
+        "transport": "🚕 Transport", "dam": "🌳 Dam olish", "kommunal": "⚡ Kommunal",
+        "fav": "🚑 Favqulodda",
         "ads": "📋 E'lonlarim", "feedback": "💬 Fikr / Yordam", "about": "ℹ️ Haqida",
         "settings": "⚙️ Sozlamalar", "lang": "🌐 Til / Язык", "portal": "📱 Portalni ochish",
     },
     "ru": {
-        "kafe": "🍽 Кафе", "kommunal": "⚡ Коммунальные", "usta": "🔧 Мастера",
-        "bozor": "🛍 Базар", "taksi": "🚕 Такси", "fav": "🚑 Экстренные",
+        "uy": "🏠 Uy-joy", "avto": "🚗 Avtomobil", "davlat": "🏛 Davlat xizmatlari",
+        "sartarosh": "✂️ Sartarosh", "sport": "⚽ Sport", "gaming": "🎮 Gaming",
+        "talim": "🎓 Ta'lim", "kafe": "🍽 Kafe", "dorixona": "💊 Dorixona",
+        "ustalar": "🔧 Ustalar", "toy": "💍 To'y va tadbir", "savdo": "🛒 Savdo",
+        "transport": "🚕 Transport", "dam": "🌳 Dam olish", "kommunal": "⚡ Kommunal",
+        "fav": "🚑 Экстренные",
         "ads": "📋 Мои объявления", "feedback": "💬 Отзыв / Помощь", "about": "ℹ️ О проекте",
         "settings": "⚙️ Настройки", "lang": "🌐 Til / Язык", "portal": "📱 Открыть портал",
     },
@@ -73,13 +83,125 @@ SOON = {
     "uz": "Bu bo'limga ma'lumotlar tez orada qo'shiladi. Hozircha portaldan qidirib ko'ring.",
     "ru": "Данные для этого раздела скоро появятся. Пока попробуйте поиск на портале.",
 }
+PH = "+998507008041"
 SECTIONS = {
-    "kafe": SOON, "kommunal": SOON, "usta": SOON, "bozor": SOON, "taksi": SOON,
+    "uy": {"uz": (
+        "🏠 Uy-joy va ijara (namuna e'lonlar)\n\n"
+        "• Yashash xonasi, 3 xonali: sotiladi\n"
+        "• Ko'p qavatli bino, 2 xonali: ijaraga\n"
+        "• Garajli ikki qavatli uy: sotiladi\n"
+        "• Bir qavatli hovli uyi: ijaraga\n\n"
+        "Narxlar tez orada qo'shiladi. E'lon berish uchun \"📋 E'lonlarim\" bo'limidan foydalaning."
+    )},
+    "avto": {"uz": "🚗 Avtomobil\n\nAvtomobil oldi-sotdi e'lonlari tez orada qo'shiladi."},
+    "davlat": {"uz": (
+        "🏛 Davlat va ijtimoiy xizmatlar\n\n"
+        "Bu rasmiy davlat sayti emas. Ma'lumotlar tekshirilmoqda.\n\n"
+        "• Tuman hokimligi\n• Bank filiallari\n• Davlat xizmatlari markazi (DXM)\n"
+        "• Notarial idoralar\n• Soliq idorasi\n• Maktablar va bog'chalar\n\n"
+        "Manzil va telefonlar tekshirilgach qo'shiladi."
+    )},
+    "sartarosh": {"uz": (
+        "✂️ Sartarosh va go'zallik (namuna)\n\n"
+        "• Soch olish va soqol: sartarosh\n• Zamonaviy soch turmagi\n\n"
+        "Yozilish uchun telefon tez orada qo'shiladi."
+    )},
+    "sport": {"uz": (
+        "⚽ Sport va mini stadionlar (namuna)\n\n"
+        "• Mini-futbol maydoni: sun'iy maysa, 1 soat\n"
+        "• Sport zali: trenajyorlar bilan, 1 soat\n"
+        "• Voleybol maydoni: ochiq maydon, 1 soat\n\n"
+        "Narxlar va band qilish tez orada qo'shiladi."
+    )},
+    "gaming": {"uz": (
+        "🎮 Gaming zonalar (namuna)\n\n"
+        "• Kompyuter klub: kompyuterlar zali, 1 soat\n"
+        "• PlayStation zona: konsollar, 1 soat\n\n"
+        "Narxlar tez orada qo'shiladi."
+    )},
+    "talim": {"uz": (
+        "🎓 Ta'lim: Bilim Markazi (namuna)\n\n"
+        "• Ingliz tili: 3 oy, haftasiga 3 marta, 350 000 so'm\n"
+        "• Matematika: 3 oy, haftasiga 3 marta, 300 000 so'm\n"
+        "• IT kurslar: 4 oy, haftasiga 2 marta, 400 000 so'm\n\n"
+        "Yozilish uchun telefon tez orada qo'shiladi."
+    )},
+    "kafe": {"uz": (
+        "🍽 Kafe va ovqatlanish (namuna)\n\n"
+        "• Zumrad Cafe: 24/7. Osh 35 000, lag'mon 30 000, shashlik 40 000, manti 25 000, somsa 8 000 so'm\n"
+        "• Oltin Food: fast food, 08:00–03:00\n"
+        "• Milliy taomlar: milliy oshxona, 06:00–18:00\n\n"
+        "📞 Zumrad Cafe: " + PH + " (namuna)\n"
+        "Boshqa joylar telefoni tez orada qo'shiladi."
+    )},
+    "dorixona": {"uz": (
+        "💊 Dorixonalar va 24/7 joylar (namuna)\n\n"
+        "• Apteka (24/7 dorixona): dori-darmon, tunda ham\n"
+        "• 24/7 do'kon (market): oziq-ovqat, kundalik mahsulot\n"
+        "• Benzin quyish shoxobchasi: yoqilg'i, 24/7"
+    )},
+    "ustalar": {"uz": (
+        "🔧 Ustalar (namuna)\n\n"
+        "• Elektrik\n• Santexnik\n• Ta'mirlash\n• Qurilish\n\n"
+        "Ustalar ismi va telefonlari tez orada qo'shiladi."
+    )},
+    "toy": {"uz": (
+        "💍 To'y va tadbir xizmatlari\n\n"
+        "To'yxona, foto-video, bezak va musiqa bo'limi tez orada qo'shiladi."
+    )},
+    "savdo": {"uz": (
+        "🛒 Savdo va e'lonlar (namuna)\n\n"
+        "• Novvoyxona va kafe\n• Oziq-ovqat do'koni\n• Kiyim-kechak do'koni\n• Bekat mini-market\n\n"
+        "E'lon berish uchun \"📋 E'lonlarim\" bo'limidan foydalaning."
+    )},
+    "transport": {"uz": (
+        "🚕 Transport: taksi (namuna)\n\n"
+        "• Chevrolet Cobalt (oq), 24 soat, Oltinko'l tumani\n"
+        "📞 " + PH + " (namuna)\n\n"
+        "Kuryer xizmati tez orada qo'shiladi."
+    )},
+    "dam": {"uz": (
+        "🌳 Dam olish va boshqa xizmatlar\n\n"
+        "Dam olish maskanlari va jamoat joylari tez orada qo'shiladi."
+    )},
+    "kommunal": {
+        "uz": (
+            "⚡ Kommunal xizmatlar\n\n"
+            "Gaz avariya: 104\nTez yordam: 103\n\n"
+            "Elektr, gaz va suv dispetcherlarining raqamlari tez orada qo'shiladi."
+        ),
+        "ru": (
+            "⚡ Коммунальные службы\n\n"
+            "Газ (авария): 104\nСкорая помощь: 103\n\n"
+            "Номера диспетчеров электричества, газа и воды скоро появятся."
+        ),
+    },
     "fav": {
         "uz": "🚑 Favqulodda raqamlar\n\nTez yordam: 103\nPolitsiya: 102\nO't o'chirish: 101\nGaz avariya: 104",
         "ru": "🚑 Экстренные номера\n\nСкорая помощь: 103\nПолиция: 102\nПожарная: 101\nГаз (авария): 104",
     },
 }
+
+# Har bir xabar oxiriga qo'shiladigan ogohlantirish
+DISCLAIMER = {
+    "uz": "⚠️ Bot demo rejimida ishlamoqda. Berilayotgan ma'lumotlar hamkorlar ko'rishi maqsadida tayyorlangan va haqiqatga to'g'ri kelmasligi mumkin.",
+    "ru": "⚠️ Бот работает в демо-режиме. Данные подготовлены для показа партнёрам и могут не соответствовать действительности.",
+}
+
+
+class DisclaimerMiddleware(BaseRequestMiddleware):
+    """Botdan chiqadigan har bir matnli xabarga demo ogohlantirishini qo'shadi."""
+
+    async def __call__(self, make_request, bot, method):
+        if isinstance(method, (SendMessage, EditMessageText)) and method.text:
+            try:
+                lang = get_lang(int(method.chat_id))
+            except (TypeError, ValueError):
+                lang = "uz"
+            if DISCLAIMER[lang] not in method.text:
+                method = method.model_copy(update={"text": f"{method.text}\n\n{DISCLAIMER[lang]}"})
+        return await make_request(bot, method)
+
 
 T = {
     "uz": {
@@ -126,9 +248,14 @@ T = {
 def menu_kb(lang: str) -> ReplyKeyboardMarkup:
     b = BTN[lang]
     rows = [
-        [b["kafe"], b["kommunal"]],
-        [b["usta"], b["bozor"]],
-        [b["taksi"], b["fav"]],
+        [b["uy"], b["avto"]],
+        [b["davlat"], b["sartarosh"]],
+        [b["sport"], b["gaming"]],
+        [b["talim"], b["kafe"]],
+        [b["dorixona"], b["ustalar"]],
+        [b["toy"], b["savdo"]],
+        [b["transport"], b["dam"]],
+        [b["kommunal"], b["fav"]],
         [b["ads"], b["feedback"]],
         [b["about"], b["settings"]],
     ]
@@ -210,7 +337,7 @@ def section_handler(key: str):
     async def handler(m: Message, state: FSMContext):
         await state.clear()
         lang = get_lang(m.from_user.id)
-        await m.answer(SECTIONS[key][lang])
+        await m.answer(SECTIONS[key].get(lang, SECTIONS[key]["uz"]))
 
     return handler
 
@@ -331,6 +458,7 @@ async def feedback_send(m: Message, state: FSMContext):
 async def main():
     logging.basicConfig(level=logging.INFO)
     bot = Bot(os.environ["BOT_TOKEN"])
+    bot.session.middleware(DisclaimerMiddleware())
     dp = Dispatcher()
     dp.include_router(router)
     await dp.start_polling(bot)
