@@ -19,6 +19,7 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InputMediaPhoto,
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
@@ -84,6 +85,18 @@ SOON = {
     "ru": "Данные для этого раздела скоро появятся. Пока попробуйте поиск на портале.",
 }
 PH = "+998507008041"
+
+# Har bo'lim uchun rasmlar. Fayllar saytning img papkasida turishi kerak.
+PHOTOS = {
+    "uy": ["uy-1-mehmonxona.jpg", "uy-2-kopqavatli.jpg", "uy-3-garajli.jpg", "uy-4-hovli.jpg"],
+    "sport": ["mini-futbol.jpg", "sport-zal.jpg", "voleybol.jpg"],
+    "gaming": ["kompyuter-klub.jpg", "playstation.jpg"],
+    "talim": ["oquv-banner.jpg", "oquv-1.jpg", "oquv-2.jpg", "oquv-3.jpg"],
+    "kafe": ["kafe-fasad.jpg", "kafe-interyer.jpg"],
+    "dorixona": ["ochiq-apteka.png", "ochiq-benzin.png", "ochiq-dokon.png"],
+    "ustalar": ["elektrik.jpg", "santexnik.jpg", "tamirlash.jpg", "qurilish.jpg"],
+    "savdo": ["dokon-1.jpg", "dokon-2.jpg", "dokon-3.jpg", "dokon-4.jpg", "dokon-5.jpg", "dokon-6.jpg"],
+}
 SECTIONS = {
     "uy": {"uz": (
         "🏠 Uy-joy va ijara (namuna e'lonlar)\n\n"
@@ -333,10 +346,26 @@ async def start(m: Message, state: FSMContext):
     await m.answer(T[lang]["hello"], reply_markup=menu_kb(lang))
 
 
+async def send_photos(m: Message, key: str) -> None:
+    """Bo'lim rasmlarini saytdan yuboradi. Xato bo'lsa ham matn yuboriladi."""
+    base = SITE_URL.rstrip("/")
+    urls = [f"{base}/img/{name}" for name in PHOTOS.get(key, [])]
+    if not urls:
+        return
+    try:
+        if len(urls) == 1:
+            await m.answer_photo(urls[0])
+        else:
+            await m.answer_media_group([InputMediaPhoto(media=u) for u in urls[:10]])
+    except Exception as exc:
+        logging.warning("Rasmlarni yuborib bo'lmadi (%s): %s", key, exc)
+
+
 def section_handler(key: str):
     async def handler(m: Message, state: FSMContext):
         await state.clear()
         lang = get_lang(m.from_user.id)
+        await send_photos(m, key)
         await m.answer(SECTIONS[key].get(lang, SECTIONS[key]["uz"]))
 
     return handler
